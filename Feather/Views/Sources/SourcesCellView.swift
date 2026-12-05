@@ -14,13 +14,14 @@ struct SourcesCellView: View {
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	
 	var source: AltSource
-	
+	var titleOverride: String? = nil
+
 	// MARK: Body
 	var body: some View {
 		let isRegular = horizontalSizeClass != .compact
-		
+
 		FRIconCellView(
-			title: source.name ?? .localized("Unknown"),
+			title: titleOverride ?? source.name ?? .localized("Unknown"),
 			subtitle: source.sourceURL?.absoluteString ?? "",
 			iconUrl: source.iconURL
 		)

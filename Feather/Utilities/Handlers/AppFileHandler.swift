@@ -15,6 +15,9 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	private let _uniqueWorkDir: URL
 	var uniqueWorkDirPayload: URL?
 
+	/// The UUID of the imported app, usable to look it up in `Storage` after `addToDatabase()`.
+	var importedUuid: String { _uuid }
+
 	private var _ipa: URL
 	private let _install: Bool
 	private let _download: Download?

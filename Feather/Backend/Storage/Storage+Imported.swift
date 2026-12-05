@@ -38,4 +38,11 @@ extension Storage {
 		generator.impactOccurred()
 		completion(nil)
 	}
+
+	func getImported(uuid: String) -> Imported? {
+		let fetchRequest: NSFetchRequest<Imported> = Imported.fetchRequest()
+		fetchRequest.predicate = NSPredicate(format: "uuid == %@", uuid)
+		fetchRequest.fetchLimit = 1
+		return try? context.fetch(fetchRequest).first
+	}
 }

@@ -12,17 +12,19 @@ import NimbleViews
 
 // MARK: - View
 struct SourcesView: View {
-	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	#if !NIGHTLY && !DEBUG
 		@AppStorage("Feather.shouldStar") private var _shouldStar: Int = 0
 	#endif
 	@StateObject var viewModel = SourcesViewModel.shared
-	@State private var _isAddingPresenting = false
-	@State private var _addingSourceLoading = false
 	@State private var _searchText = ""
 	
 	private var _filteredSources: [AltSource] {
-		_sources.filter { _searchText.isEmpty || ($0.name?.localizedCaseInsensitiveContains(_searchText) ?? false) }
+		_sources
+			.filter { _searchText.isEmpty || ($0.name?.localizedCaseInsensitiveContains(_searchText) ?? false) }
+			.sorted { lhs, rhs in
+				if lhs.isPinnedSource != rhs.isPinnedSource { return lhs.isPinnedSource }
+				return (lhs.name ?? "").localizedCaseInsensitiveCompare(rhs.name ?? "") == .orderedAscending
+			}
 	}
 	
 	@FetchRequest(
@@ -36,29 +38,6 @@ struct SourcesView: View {
 		NBNavigationView(.localized("Sources")) {
 			NBListAdaptable {
 				if !_filteredSources.isEmpty {
-					Section {
-						NavigationLink {
-							SourceAppsView(object: Array(_sources), viewModel: viewModel)
-						} label: {
-							let isRegular = horizontalSizeClass != .compact
-							HStack(spacing: 18) {
-								Image("Repositories").appIconStyle()
-								NBTitleWithSubtitleView(
-									title: .localized("All Repositories"),
-									subtitle: .localized("See all apps from your sources")
-								)
-							}
-							.padding(isRegular ? 12 : 0)
-							.background(
-								isRegular
-									? RoundedRectangle(cornerRadius: 18, style: .continuous)
-									.fill(Color(.quaternarySystemFill))
-									: nil
-							)
-						}
-						.buttonStyle(.plain)
-					}
-					
 					NBSection(
 						.localized("Repositories"),
 						secondary: _filteredSources.count.description
@@ -67,7 +46,7 @@ struct SourcesView: View {
 							NavigationLink {
 								SourceAppsView(object: [source], viewModel: viewModel)
 							} label: {
-								SourcesCellView(source: source)
+								SourcesCellView(source: source, titleOverride: source.launcherDisplayName)
 							}
 							.buttonStyle(.plain)
 						}
@@ -81,32 +60,13 @@ struct SourcesView: View {
 						ContentUnavailableView {
 							Label(.localized("No Repositories"), systemImage: "globe.desk.fill")
 						} description: {
-							Text(.localized("Get started by adding your first repository."))
-						} actions: {
-							Button {
-								_isAddingPresenting = true
-							} label: {
-								NBButton(.localized("Add Source"), style: .text)
-							}
+							Text(.localized("Your repositories will appear here."))
 						}
 					}
 				}
 			}
-			.toolbar {
-				NBToolbarButton(
-					systemImage: "plus",
-					style: .icon,
-					placement: .topBarTrailing,
-					isDisabled: _addingSourceLoading
-				) {
-					_isAddingPresenting = true
-				}
-			}
 			.refreshable {
 				await viewModel.fetchSources(_sources, refresh: true)
-			}
-			.sheet(isPresented: $_isAddingPresenting) {
-				SourcesAddView()
 			}
 		}
 		.task(id: Array(_sources)) {

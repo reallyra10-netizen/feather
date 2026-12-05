@@ -32,7 +32,9 @@ enum FR {
 				try await handler.move()
 				try await handler.addToDatabase()
 				try? await handler.clean()
+				let importedUuid = handler.importedUuid
 				await MainActor.run {
+					FR._autoSignIfNeeded(uuid: importedUuid)
 					completion(nil)
 				}
 			} catch {
@@ -72,6 +74,33 @@ enum FR {
 		}
 	}
 	
+	/// Signs a freshly imported app automatically when the "Auto Sign" setting is enabled
+	/// and a signing certificate is selected. Uses the shared signing configuration.
+	@MainActor
+	static func _autoSignIfNeeded(uuid: String) {
+		guard UserDefaults.standard.bool(forKey: "Feather.autoSign") else { return }
+
+		let selectedIndex = UserDefaults.standard.integer(forKey: "feather.selectedCert")
+		guard let certificate = Storage.shared.getCertificate(for: selectedIndex) else { return }
+		guard let imported = Storage.shared.getImported(uuid: uuid), !imported.isSigned else { return }
+
+		let options = OptionsManager.shared.options
+
+		FR.signPackageFile(
+			imported,
+			using: options,
+			icon: nil,
+			certificate: certificate
+		) { error in
+			guard error == nil else { return }
+
+			// Honor the "Delete After Signing" configuration option.
+			if options.post_deleteAppAfterSigned {
+				Storage.shared.deleteApp(for: imported)
+			}
+		}
+	}
+
 	static func handleCertificateFiles(
 		p12URL: URL,
 		provisionURL: URL,
