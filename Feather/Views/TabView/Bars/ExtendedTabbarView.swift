@@ -14,15 +14,21 @@ struct ExtendedTabbarView: View {
 	@Environment(\.horizontalSizeClass) var horizontalSizeClass
 	@AppStorage("Feather.tabCustomization") var customization = TabViewCustomization()
 	@StateObject var viewModel = SourcesViewModel.shared
-	
-	@State private var _isAddingPresenting = false
-	
+
 	@FetchRequest(
 		entity: AltSource.entity(),
 		sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)],
 		animation: .snappy
 	) private var _sources: FetchedResults<AltSource>
-		
+
+	// The pinned source ("ALL GAMES") is always kept at the top of the Sources section.
+	private var _sortedSources: [AltSource] {
+		_sources.sorted { lhs, rhs in
+			if lhs.isPinnedSource != rhs.isPinnedSource { return lhs.isPinnedSource }
+			return (lhs.name ?? "").localizedCaseInsensitiveCompare(rhs.name ?? "") == .orderedAscending
+		}
+	}
+
 	var body: some View {
 		TabView {
 			ForEach(TabEnum.defaultTabs, id: \.hashValue) { tab in
@@ -42,30 +48,14 @@ struct ExtendedTabbarView: View {
 			}
 			
 			TabSection("Sources") {
-				Tab(.localized("All Repositories"), systemImage: "globe.desk") {
-					NavigationStack {
-						SourceAppsView(object: Array(_sources), viewModel: viewModel)
-					}
-				}
-				
-				ForEach(_sources, id: \.identifier) { source in
+				ForEach(_sortedSources, id: \.identifier) { source in
 					Tab {
 						NavigationStack {
 							SourceAppsView(object: [source], viewModel: viewModel)
 						}
 					} label: {
-						_icon(source.name ?? .localized("Unknown"), iconUrl: source.iconURL)
+						_icon(source.launcherDisplayName, iconUrl: source.iconURL)
 					}
-					.swipeActions {
-						Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-							Storage.shared.deleteSource(for: source)
-						}
-					}
-				}
-			}
-			.sectionActions {
-				Button(.localized("Add Source"), systemImage: "plus") {
-					_isAddingPresenting = true
 				}
 			}
 			.defaultVisibility(.hidden, for: .tabBar)
@@ -73,10 +63,6 @@ struct ExtendedTabbarView: View {
 		}
 		.tabViewStyle(.sidebarAdaptable)
 		.tabViewCustomization($customization)
-		.sheet(isPresented: $_isAddingPresenting) {
-			SourcesAddView()
-				.presentationDetents([.medium])
-		}
 	}
 	
 	@ViewBuilder

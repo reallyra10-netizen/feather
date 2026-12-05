@@ -14,6 +14,7 @@ import IDeviceSwift
 // MARK: - View
 struct SettingsView: View {
 	@AppStorage("feather.selectedCert") private var _storedSelectedCert: Int = 0
+	@AppStorage("Feather.autoSign") private var _autoSign: Bool = false
 	@State private var _currentIcon: String? = UIApplication.shared.alternateIconName
 	
 	// MARK: Fetch
@@ -51,6 +52,9 @@ struct SettingsView: View {
 					NavigationLink(destination: AppearanceView()) {
 						Label(.localized("Appearance"), systemImage: "paintbrush")
 					}
+					NavigationLink(destination: ThemesView()) {
+						Label(.localized("Themes"), systemImage: "paintpalette")
+					}
 					NavigationLink(destination: AppIconView(currentIcon: $_currentIcon)) {
 						Label(.localized("App Icon"), systemImage: "app.badge")
 					}
@@ -73,10 +77,18 @@ struct SettingsView: View {
 					Text(.localized("Add and manage certificates used for signing applications."))
 				}
                 
-				NBSection(.localized("Features")) {
-					NavigationLink(destination: ConfigurationView()) {
-						Label(.localized("Signing Options"), systemImage: "signature")
+				NBSection(.localized("Signing")) {
+					Toggle(isOn: $_autoSign) {
+						Label(.localized("Auto Sign"), systemImage: "signature")
 					}
+					NavigationLink(destination: ConfigurationView()) {
+						Label(.localized("Sign Configuration"), systemImage: "slider.horizontal.3")
+					}
+				} footer: {
+					Text(.localized("When Auto Sign is on, downloaded apps are signed automatically using your selected certificate and your Sign Configuration (modifications, plugins, delete after sign, and more). Select a certificate above first."))
+				}
+
+				NBSection(.localized("Features")) {
 					NavigationLink(destination: ArchiveView()) {
 						Label(.localized("Archive & Compression"), systemImage: "archivebox")
 					}
