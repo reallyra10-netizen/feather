@@ -23,7 +23,7 @@ enum LauncherDeviceApps {
 
     static var available: Bool {
         guard let type = NSClassFromString("LSApplicationProxy") as? NSObject.Type else { return false }
-        return type.responds(to: NSSelectorFromString("applicationProxyForIdentifier:"))
+        return class_getClassMethod(type, NSSelectorFromString("applicationProxyForIdentifier:")) != nil
     }
 
     static func installed(_ identifier: String) -> LauncherInstalledVersion? {
