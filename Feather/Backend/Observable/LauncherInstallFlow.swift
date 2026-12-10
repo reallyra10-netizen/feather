@@ -61,6 +61,9 @@ final class LauncherInstallFlow: ObservableObject {
             guard valid else { busyBundle = nil; needsCertificate = true; return }
             if let saved = pending, saved.bundleID == id, saved.downloadURL == url {
                 if let uuid = saved.signedUUID, let signed = Storage.shared.getSigned(uuid: uuid) {
+                    guard saved.target != nil else {
+                        fail("This download needs to be cleared before retrying."); return
+                    }
                     phase = "Installing…"
                     installation = AnyApp(base: signed)
                     return
@@ -123,7 +126,6 @@ final class LauncherInstallFlow: ObservableObject {
                     throw CocoaError(.fileReadCorruptFile)
                 }
                 pending?.signedUUID = handler.signedUUID
-                pending?.target = LauncherInstalledVersion(version: version, build: build)
                 persist()
                 if let expected = job.expectedBuild, LauncherPolicy.compare(build, expected) != .orderedSame {
                     fail("The downloaded app's build does not match the listing. Clear this download and refresh Home."); return
@@ -131,6 +133,8 @@ final class LauncherInstallFlow: ObservableObject {
                 if LauncherPolicy.action(installed: LauncherDeviceApps.installed(job.bundleID), version: version, build: build) == .launch {
                     fail("This download is already installed or older than your installed app. Refresh Home for the latest version."); return
                 }
+                pending?.target = LauncherInstalledVersion(version: version, build: build)
+                persist()
                 phase = "Installing…"
                 if OptionsManager.shared.options.post_installAppAfterSigned {
                     installation = AnyApp(base: signed)
@@ -172,6 +176,12 @@ final class LauncherInstallFlow: ObservableObject {
     }
 
     func completed() { reconcile() }
+
+    func closeInstallation() {
+        busyBundle = nil
+        installation = nil
+        phase = ""
+    }
 
     func dismissed() {
         if pending != nil && busyBundle != nil { fail("Installation was not confirmed. Tap Install to retry.") }

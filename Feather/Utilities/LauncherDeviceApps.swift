@@ -2,6 +2,16 @@ import UIKit
 import ObjectiveC
 
 enum LauncherDeviceApps {
+    static func progress(_ identifier: String) -> Double? {
+        guard let type = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
+              let workspace = type.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject else { return nil }
+        let selector = NSSelectorFromString("installProgressForBundleID:makeSynchronous:")
+        guard workspace.responds(to: selector) else { return nil }
+        typealias Getter = @convention(c) (AnyObject, Selector, NSString, Bool) -> Unmanaged<AnyObject>?
+        let getter = unsafeBitCast(workspace.method(for: selector), to: Getter.self)
+        return (getter(workspace, selector, identifier as NSString, false)?.takeUnretainedValue() as? Progress)?.fractionCompleted
+    }
+
     static var available: Bool {
         guard let type = NSClassFromString("LSApplicationProxy") as? NSObject.Type else { return false }
         return type.responds(to: NSSelectorFromString("applicationProxyForIdentifier:"))

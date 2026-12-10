@@ -36,6 +36,9 @@ struct FeatherApp: App {
 				InstallPreviewView(app: item.base, onInstalled: { installFlow.completed() }, onFailure: { installFlow.fail($0) })
 					.presentationDetents([.height(260)])
 					.interactiveDismissDisabled(installFlow.busyBundle != nil)
+					.overlay(alignment: .topTrailing) {
+						Button("Close") { installFlow.closeInstallation() }.padding()
+					}
 			}
 			.overlay {
 				if showSplash { LauncherSplashView().transition(.opacity) }

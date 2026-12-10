@@ -19,6 +19,7 @@ struct InstallPreviewView: View {
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 0
 	@State private var _isWebviewPresenting = false
 	@State private var progressTask: Task<Void, Never>?
+	@State private var installTask: Task<Void, Never>?
 	
 	var app: AppInfoPresentable
 	@StateObject var viewModel: InstallerStatusViewModel
@@ -116,6 +117,8 @@ struct InstallPreviewView: View {
 		#endif
 		
 		.onDisappear {
+			installTask?.cancel()
+			installTask = nil
 			progressTask?.cancel()
 			progressTask = nil
 			
@@ -168,7 +171,7 @@ struct InstallPreviewView: View {
 			return
 		}
 				
-		Task.detached {
+		installTask = Task.detached {
 			do {
 				let handler = await ArchiveHandler(app: app, viewModel: viewModel)
 				await MainActor.run { archiveHandler = handler }
@@ -176,6 +179,7 @@ struct InstallPreviewView: View {
 				
 				let packageUrl = try await handler.archive()
 				await MainActor.run { LauncherInstallFlow.shared.trackArchive(handler.workDirectory, signedUUID: app.uuid) }
+				guard !Task.isCancelled else { return }
 				
 				if await !isSharing {
 					if await _installationMethod == 0 {
@@ -244,7 +248,7 @@ struct InstallPreviewView: View {
 			let deadline = Date().addingTimeInterval(LauncherConfig.installTimeout)
 
 			while !Task.isCancelled {
-				let rawProgress = UIApplication.installProgress(for: bundleID, makeSynchronous: false) ?? 0.0
+				let rawProgress = LauncherDeviceApps.progress(bundleID) ?? 0.0
 				viewModel.installProgress = _normalizeInstallProgress(rawProgress)
 				if LauncherPolicy.confirms(installed: LauncherDeviceApps.installed(bundleID), target: target) {
 					viewModel.installProgress = 1.0

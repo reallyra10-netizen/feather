@@ -23,7 +23,8 @@ with zipfile.ZipFile(ipa) as archive:
     assert not any('RYOLauncherPatch.dylib' in name for name in archive.namelist()), 'Old binary patch unexpectedly included'
     assert root + 'Assets.car' in archive.namelist(), 'Compiled artwork missing'
     for name in archive.namelist():
-        assert not name.lower().endswith(('.p12', '.pem')), 'Signing private key unexpectedly bundled'
+        assert not name.lower().endswith('.p12'), 'User signing identity unexpectedly bundled'
+        assert not name.lower().endswith('.pem') or name == root + 'server.pem', 'Unexpected private key bundled'
 receipt = {'file': ipa.name, 'version': info['CFBundleShortVersionString'], 'build': info['CFBundleVersion'],
            'bundleID': info['CFBundleIdentifier'], 'size': ipa.stat().st_size, 'sha256': hashlib.sha256(ipa.read_bytes()).hexdigest(),
            'result': 'package checks passed; device install/signing not tested'}

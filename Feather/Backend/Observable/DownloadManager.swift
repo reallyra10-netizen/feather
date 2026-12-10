@@ -224,7 +224,8 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			try FileManager.default.createDirectoryIfNeeded(at: customTempDir)
 			
 			// Use the server-suggested filename if available, otherwise fallback
-			let suggestedFileName = URL(fileURLWithPath: downloadTask.response?.suggestedFilename ?? download.fileName).lastPathComponent
+			var suggestedFileName = URL(fileURLWithPath: downloadTask.response?.suggestedFilename ?? download.fileName).lastPathComponent
+			if download.launcherInstall && !suggestedFileName.lowercased().hasSuffix(".ipa") { suggestedFileName += ".ipa" }
 			let destinationURL = customTempDir.appendingPathComponent(suggestedFileName)
 			
 			try FileManager.default.removeFileIfNeeded(at: destinationURL)
