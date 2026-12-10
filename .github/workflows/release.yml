@@ -34,12 +34,14 @@ jobs:
           swiftc Feather/Utilities/LauncherPolicy.swift tests/LauncherPolicyTests.swift -o /tmp/launcher-policy-tests
           /tmp/launcher-policy-tests
       - name: Build
+        id: build
         run: |
           agvtool new-version -all "${GITHUB_RUN_NUMBER}"
           make iphoneos
       - name: Verify IPA
         run: python3 scripts/verify_launcher_ipa.py packages/Feather.ipa
       - name: Upload installable IPA
+        if: always() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: RYO-Launcher-2.9.2

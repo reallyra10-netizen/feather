@@ -178,7 +178,7 @@ struct InstallPreviewView: View {
 				try await handler.move()
 				
 				let packageUrl = try await handler.archive()
-				await MainActor.run { LauncherInstallFlow.shared.trackArchive(handler.workDirectory, signedUUID: app.uuid) }
+				try await MainActor.run { try LauncherInstallFlow.shared.trackArchive(handler.workDirectory, signedUUID: app.uuid) }
 				guard !Task.isCancelled else { return }
 				
 				if await !isSharing {

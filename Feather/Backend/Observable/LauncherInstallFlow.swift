@@ -71,6 +71,19 @@ final class LauncherInstallFlow: ObservableObject {
                     guard saved.target != nil else {
                         fail("This download needs to be cleared before retrying."); return
                     }
+                    if signed.certificate?.uuid != cert.uuid {
+                        guard let importedUUID = saved.importedUUID else {
+                            fail("Clear this download to sign it with the new certificate."); return
+                        }
+                        do {
+                            try removeApp(uuid: uuid, signed: true)
+                            pending?.signedUUID = nil
+                            pending?.target = nil
+                            persist()
+                            imported(uuid: importedUUID)
+                        } catch { fail("Couldn't prepare the download for the new certificate.") }
+                        return
+                    }
                     phase = "Installing…"
                     installation = AnyApp(base: signed)
                     return
@@ -156,8 +169,9 @@ final class LauncherInstallFlow: ObservableObject {
         }
     }
 
-    func trackArchive(_ directory: URL, signedUUID: String?) {
-        guard signedUUID == pending?.signedUUID else { return }
+    func trackArchive(_ directory: URL, signedUUID: String?) throws {
+        guard let job = pending, job.signedUUID != nil, signedUUID == job.signedUUID else { return }
+        if let old = job.archiveDirectory, old != directory { try removeArchive(old) }
         pending?.archiveDirectory = directory
         persist()
     }

@@ -18,7 +18,8 @@ with zipfile.ZipFile(ipa) as archive:
     assert info['CFBundleDisplayName'] == 'RYO Launcher', 'Branding missing'
     binary = archive.read(root + info['CFBundleExecutable'])
     assert binary[:4] in (bytes.fromhex('cffaedfe'), bytes.fromhex('cafebabe')), 'Missing Mach-O executable'
-    for marker in [b'LauncherInstallFlow', b'LauncherHomeView', b'LauncherSplashView', b'LauncherDeviceApps']:
+    for marker in [b'LauncherInstallFlow', b'LauncherHomeView', b'LauncherSplashView',
+                   b'applicationProxyForIdentifier:', b'openApplicationWithBundleID:']:
         assert marker in binary, f'Updated component missing: {marker}'
     assert not any('RYOLauncherPatch.dylib' in name for name in archive.namelist()), 'Old binary patch unexpectedly included'
     assert root + 'Assets.car' in archive.namelist(), 'Compiled artwork missing'

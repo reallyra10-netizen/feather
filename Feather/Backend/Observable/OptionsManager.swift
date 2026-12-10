@@ -50,6 +50,7 @@ class OptionsManager: ObservableObject {
 		}
 		
 		self.options = defaults
+		UserDefaults.standard.set(true, forKey: "RYOLauncher.installDefaults.v1")
 		
 		if let encoded = try? JSONEncoder().encode(defaults) {
 			UserDefaults.standard.set(encoded, forKey: _key)
