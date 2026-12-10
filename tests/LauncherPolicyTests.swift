@@ -17,7 +17,8 @@ struct LauncherPolicyTests {
             (LauncherInstalledVersion(version: "2.0", build: "1"), "2.0.0", "1", .launch),
             (LauncherInstalledVersion(version: "2.0.1-beta.2", build: "1"), "2.0.1", "1", .update),
             (installed, "2.0.1-beta.3", "9999", .launch),
-            (LauncherInstalledVersion(version: "2.0.1", build: "9"), "2.0.1", "10", .update)
+            (LauncherInstalledVersion(version: "2.0.1", build: "9"), "2.0.1", "10", .update),
+            (LauncherInstalledVersion(version: "2.0.1", build: "1.610637.617289"), "2.0.1", nil, .launch)
         ]
         for (index, test) in cases.enumerated() {
             precondition(LauncherPolicy.action(installed: test.0, version: test.1, build: test.2) == test.3, "action case \(index)")
@@ -28,6 +29,6 @@ struct LauncherPolicyTests {
         precondition(LauncherPolicy.confirms(installed: installed, target: installed))
         precondition(LauncherPolicy.compare("1.10", "1.9") == .orderedDescending)
         precondition(LauncherPolicy.compare("2.0.1-beta.10", "2.0.1-beta.2") == .orderedDescending)
-        print("19 launcher version, action and installation-confirmation checks passed")
+        print("20 launcher version, action and installation-confirmation checks passed")
     }
 }

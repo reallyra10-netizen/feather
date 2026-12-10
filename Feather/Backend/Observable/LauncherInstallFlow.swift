@@ -37,6 +37,13 @@ final class LauncherInstallFlow: ObservableObject {
                               version: app.currentVersion, build: app.currentAppVersion?.build)
     }
 
+    func launch(_ identifier: String) {
+        guard LauncherDeviceApps.launch(identifier) else {
+            error = "The app couldn't be opened. Check that it is installed and trusted in iOS Settings."
+            return
+        }
+    }
+
     func begin(app: ASRepository.App, repository: ASRepository) {
         guard busyBundle == nil, let id = app.id, !id.isEmpty,
               let url = app.currentDownloadUrl, url.scheme == "https",

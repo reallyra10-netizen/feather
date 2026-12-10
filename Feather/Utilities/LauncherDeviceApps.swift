@@ -2,6 +2,15 @@ import UIKit
 import ObjectiveC
 
 enum LauncherDeviceApps {
+    static func launch(_ identifier: String) -> Bool {
+        guard let type = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
+              let workspace = type.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject else { return false }
+        let selector = NSSelectorFromString("openApplicationWithBundleID:")
+        guard workspace.responds(to: selector) else { return false }
+        typealias Open = @convention(c) (AnyObject, Selector, NSString) -> Bool
+        return unsafeBitCast(workspace.method(for: selector), to: Open.self)(workspace, selector, identifier as NSString)
+    }
+
     static func progress(_ identifier: String) -> Double? {
         guard let type = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
               let workspace = type.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject else { return nil }

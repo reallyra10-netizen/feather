@@ -407,7 +407,7 @@ extension ASRepository {
 				self.build = try container.decodeIfPresent(
 					String.self,
 					forKey: .build
-				) ?? container.decodeIfPresent(String.self, forKey: .legacyBuild)
+				)
 				self.date = try? container.decodeIfPresent(
 					DateParsed.self,
 					forKey: .date
@@ -439,7 +439,6 @@ extension ASRepository {
 			public enum CodingKeys: String, CodingKey {
 				case version
 				case build = "buildVersion"
-				case legacyBuild = "build"
 				case date, localizedDescription, downloadURL, size, minOSVersion
 			}
 		}

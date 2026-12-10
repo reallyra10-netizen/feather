@@ -106,7 +106,7 @@ struct LauncherHomeView: View {
                 LauncherDownloadProgress(download: download)
             }
             Button {
-                if action == .launch { UIApplication.openApp(with: identifier) }
+                if action == .launch { flow.launch(identifier) }
                 else if let repository = catalog.repository { flow.begin(app: app, repository: repository) }
             } label: {
                 HStack(spacing: 8) {
