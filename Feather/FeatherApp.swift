@@ -17,6 +17,8 @@ struct FeatherApp: App {
 	let heartbeat = HeartbeatManager.shared
 	
 	@StateObject var downloadManager = DownloadManager.shared
+	@StateObject private var installFlow = LauncherInstallFlow.shared
+	@State private var showSplash = true
 	let storage = Storage.shared
 	
 	var body: some Scene {
@@ -30,6 +32,18 @@ struct FeatherApp: App {
 					.transition(.move(edge: .top).combined(with: .opacity))
 			}
 			.animation(.smooth, value: downloadManager.manualDownloads.description)
+			.sheet(item: $installFlow.installation, onDismiss: { installFlow.dismissed() }) { item in
+				InstallPreviewView(app: item.base, onInstalled: { installFlow.completed() }, onFailure: { installFlow.fail($0) })
+					.presentationDetents([.height(260)])
+					.interactiveDismissDisabled(installFlow.busyBundle != nil)
+			}
+			.overlay {
+				if showSplash { LauncherSplashView().transition(.opacity) }
+			}
+			.task {
+				try? await Task.sleep(nanoseconds: LauncherConfig.splashNanoseconds)
+				withAnimation(.easeOut(duration: 0.25)) { showSplash = false }
+			}
 			.onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
 				DispatchQueue.main.async {
 					UIAlertController.showAlertWithOk(
@@ -156,6 +170,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		_ application: UIApplication,
 		didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
 	) -> Bool {
+		UserDefaults.standard.register(defaults: [LauncherConfig.cleanupKey: true, "Feather.autoSign": true])
 		_createPipeline()
 		_createDocumentsDirectories()
 		ResetView.clearWorkCache()

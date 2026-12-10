@@ -13,6 +13,7 @@ import OSLog
 final class SigningHandler: NSObject {
 	private let _fileManager = FileManager.default
 	private let _uuid = UUID().uuidString
+	var signedUUID: String { _uuid }
 	private var _movedAppPath: URL?
 	// using uuid string is the best way to find the
 	// app we want to sign, it does not matter what
@@ -38,7 +39,7 @@ final class SigningHandler: NSObject {
 	}
 	
 	func copy() async throws {
-		guard let appUrl = Storage.shared.getAppDirectory(for: _app) else {
+		guard let appUrl = await MainActor.run(body: { Storage.shared.getAppDirectory(for: _app) }) else {
 			throw SigningFileHandlerError.appNotFound
 		}
 
@@ -123,12 +124,11 @@ final class SigningHandler: NSObject {
 			throw SigningFileHandlerError.missingCertifcate
 		}
 		
-		try await self.move()
-		try await self.addToDatabase()
-		
 		if let error = handler.hadError {
 			throw error
 		}
+		try await self.move()
+		try await self.addToDatabase()
 	}
 	
 	func move() async throws {
@@ -155,7 +155,7 @@ final class SigningHandler: NSObject {
 			return
 		}
 		
-		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+		await MainActor.run {
 			let bundle = Bundle(url: appUrl)
 			
 			Storage.shared.addSigned(
@@ -168,15 +168,13 @@ final class SigningHandler: NSObject {
 				appIcon: bundle?.iconFileName
 			) { _ in
 				Logger.signing.info("[\(self._uuid)] Added to database")
-				continuation.resume()
 			}
-		}
-		
-		Storage.shared.copySourceMetadata(
+			Storage.shared.copySourceMetadata(
 			from: _app.uuid,
 			to: _uuid,
 			kind: .signed
 		)
+		}
 	}
 	
 	private func _directory() async throws -> URL {

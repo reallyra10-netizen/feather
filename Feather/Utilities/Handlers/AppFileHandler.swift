@@ -112,11 +112,12 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		let app = try await _directory()
 		
 		guard let appUrl = _fileManager.getPath(in: app, for: "app") else {
-			return
+			throw ImportedFileHandlerError.payloadNotFound
 		}
 		
 		let bundle = Bundle(url: appUrl)
 		
+		await MainActor.run {
 		Storage.shared.addImported(
 			uuid: _uuid,
 			source: _sourceProvenance?.sourceRepositoryURL,
@@ -132,6 +133,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 				kind: .imported,
 				provenance: sourceProvenance
 			)
+		}
 		}
 	}
 	

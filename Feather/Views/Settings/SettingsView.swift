@@ -15,6 +15,8 @@ import IDeviceSwift
 struct SettingsView: View {
 	@AppStorage("feather.selectedCert") private var _storedSelectedCert: Int = 0
 	@AppStorage("Feather.autoSign") private var _autoSign: Bool = false
+	@AppStorage("Feather.deleteAfterInstall") private var _deleteAfterInstall: Bool = true
+	@StateObject private var _signingOptions = OptionsManager.shared
 	@State private var _currentIcon: String? = UIApplication.shared.alternateIconName
 	
 	// MARK: Fetch
@@ -78,6 +80,8 @@ struct SettingsView: View {
 				}
                 
 				NBSection(.localized("Signing")) {
+					Toggle("Install After Signing", isOn: $_signingOptions.options.post_installAppAfterSigned)
+					Toggle("Delete Files After Install", isOn: $_deleteAfterInstall)
 					Toggle(isOn: $_autoSign) {
 						Label(.localized("Auto Sign"), systemImage: "signature")
 					}
@@ -85,7 +89,7 @@ struct SettingsView: View {
 						Label(.localized("Sign Configuration"), systemImage: "slider.horizontal.3")
 					}
 				} footer: {
-					Text(.localized("When Auto Sign is on, downloaded apps are signed automatically using your selected certificate and your Sign Configuration (modifications, plugins, delete after sign, and more). Select a certificate above first."))
+						Text("Home installs use your certificate automatically. Downloaded, unsigned and signed files are removed only after installation is confirmed. Failed installs keep their files for retry.")
 				}
 
 				NBSection(.localized("Features")) {

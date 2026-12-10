@@ -20,6 +20,8 @@ final class ArchiveHandler: NSObject {
 	
 	private var _app: AppInfoPresentable
 	private let _uniqueWorkDir: URL
+	var workDirectory: URL { _uniqueWorkDir }
+	func clean() throws { try _fileManager.removeFileIfNeeded(at: _uniqueWorkDir) }
 	
 	init(app: AppInfoPresentable, viewModel: InstallerStatusViewModel) {
 		self.viewModel = viewModel

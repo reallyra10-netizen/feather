@@ -34,7 +34,11 @@ enum FR {
 				try? await handler.clean()
 				let importedUuid = handler.importedUuid
 				await MainActor.run {
-					FR._autoSignIfNeeded(uuid: importedUuid)
+					if download?.launcherInstall == true {
+						LauncherInstallFlow.shared.imported(uuid: importedUuid)
+					} else {
+						FR._autoSignIfNeeded(uuid: importedUuid)
+					}
 					completion(nil)
 				}
 			} catch {

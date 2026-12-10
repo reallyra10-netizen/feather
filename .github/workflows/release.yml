@@ -1,45 +1,50 @@
 name: Release
-
 on:
   push:
     tags:
       - v*
   workflow_dispatch:
-
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: 'true'
-
+          submodules: recursive
       - name: Prepare dependencies (Xcode)
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.3.0.app
-
+          if [ -d /Applications/Xcode_26.3.0.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.0.app
+          fi
+          xcodebuild -version
+      - name: Test launcher decisions
+        run: |
+          swiftc Feather/Utilities/LauncherPolicy.swift tests/LauncherPolicyTests.swift -o /tmp/launcher-policy-tests
+          /tmp/launcher-policy-tests
       - name: Build
         run: |
-          agvtool new-version -all $(git rev-parse HEAD)
+          agvtool new-version -all "${GITHUB_RUN_NUMBER}"
           make iphoneos
-
-      - name: Get Version
-        id: get_version
-        run: |
-          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" _build/Payload/*.app/Info.plist)
-          echo "VERSION=${VERSION}" >> $GITHUB_ENV
-
+      - name: Verify IPA
+        run: python3 scripts/verify_launcher_ipa.py packages/Feather.ipa
+      - name: Upload installable IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: RYO-Launcher-2.9.2
+          path: packages/Feather.ipa
+          if-no-files-found: error
       - name: Create Release
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v3.0.2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
-          name: Feather v${{ env.VERSION }}
-          tag_name: v${{ env.VERSION }}
-          files: |
-            packages/*
+          name: RYO Launcher v2.9.2
+          files: packages/Feather.ipa
           generate_release_notes: true
           fail_on_unmatched_files: true
-          draft: false
+          draft: true
         env:
-          GITHUB_TOKEN: ${{ env.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}

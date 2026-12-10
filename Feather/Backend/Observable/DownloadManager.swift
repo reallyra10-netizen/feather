@@ -30,6 +30,7 @@ class Download: Identifiable, @unchecked Sendable {
 	let fileName: String
 	let onlyArchiving: Bool
 	var sourceProvenance: SourceAppProvenance?
+	var launcherInstall = false
 	
 	init(
 		id: String,
@@ -77,7 +78,8 @@ class DownloadManager: NSObject, ObservableObject {
 	func startDownload(
 		from url: URL,
 		id: String = UUID().uuidString,
-		sourceProvenance: SourceAppProvenance? = nil
+		sourceProvenance: SourceAppProvenance? = nil,
+		launcherInstall: Bool = false
 	) -> Download {
 		let requestHasSourceProvenance = sourceProvenance != nil
 		if let existingDownload = downloads.first(where: {
@@ -88,6 +90,7 @@ class DownloadManager: NSObject, ObservableObject {
 		}
 		
 		let download = Download(id: id, url: url, sourceProvenance: sourceProvenance)
+		download.launcherInstall = launcherInstall
 		
 		let task = _session.downloadTask(with: url)
 		download.task = task
@@ -177,6 +180,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	
 	func handlePachageFile(url: URL, dl: Download) throws {
 		FR.handlePackageFile(url, download: dl) { err in
+			if dl.launcherInstall {
+				try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+				if let err { Task { @MainActor in LauncherInstallFlow.shared.fail(err.localizedDescription) } }
+			}
 			if err != nil {
 				let generator = UINotificationFeedbackGenerator()
 				generator.notificationOccurred(.error)
@@ -200,15 +207,24 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
 		guard let download = getDownloadTask(by: downloadTask) else { return }
+		if download.launcherInstall,
+		   !((downloadTask.response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false) {
+			Task { @MainActor in
+				LauncherInstallFlow.shared.fail("The game download failed. Please try again.")
+				self.downloads.removeAll { $0.id == download.id }
+			}
+			return
+		}
 		
 		let tempDirectory = FileManager.default.temporaryDirectory
 		let customTempDir = tempDirectory.appendingPathComponent("FeatherDownloads", isDirectory: true)
+			.appendingPathComponent(UUID().uuidString, isDirectory: true)
 		
 		do {
 			try FileManager.default.createDirectoryIfNeeded(at: customTempDir)
 			
 			// Use the server-suggested filename if available, otherwise fallback
-			let suggestedFileName = downloadTask.response?.suggestedFilename ?? download.fileName
+			let suggestedFileName = URL(fileURLWithPath: downloadTask.response?.suggestedFilename ?? download.fileName).lastPathComponent
 			let destinationURL = customTempDir.appendingPathComponent(suggestedFileName)
 			
 			try FileManager.default.removeFileIfNeeded(at: destinationURL)
@@ -217,6 +233,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			try handlePachageFile(url: destinationURL, dl: download)
 		} catch {
 			print("Error handling downloaded file: \(error.localizedDescription)")
+			if download.launcherInstall { Task { @MainActor in
+				LauncherInstallFlow.shared.fail(error.localizedDescription)
+				self.downloads.removeAll { $0.id == download.id }
+			} }
 		}
 	}
 	
@@ -248,6 +268,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		}
 		
 		DispatchQueue.main.async {
+			if download.launcherInstall { LauncherInstallFlow.shared.fail(error?.localizedDescription ?? "Download failed.") }
 			if let index = self.getDownloadIndex(by: download.id) {
 				self.downloads.remove(at: index)
 			}

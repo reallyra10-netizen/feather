@@ -22,16 +22,21 @@ struct InstallPreviewView: View {
 	
 	var app: AppInfoPresentable
 	@StateObject var viewModel: InstallerStatusViewModel
-	@StateObject var installer: ServerInstaller
+	@State private var installer: ServerInstaller?
+	@State private var archiveHandler: ArchiveHandler?
+	@State private var started = false
+	var onInstalled: (() -> Void)?
+	var onFailure: ((String) -> Void)?
 	
 	@State var isSharing: Bool
 	
-	init(app: AppInfoPresentable, isSharing: Bool = false) {
+	init(app: AppInfoPresentable, isSharing: Bool = false, onInstalled: (() -> Void)? = nil, onFailure: ((String) -> Void)? = nil) {
 		self.app = app
 		self.isSharing = isSharing
+		self.onInstalled = onInstalled
+		self.onFailure = onFailure
 		let viewModel = InstallerStatusViewModel(isIdevice: UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 1)
 		self._viewModel = StateObject(wrappedValue: viewModel)
-		self._installer = StateObject(wrappedValue: try! ServerInstaller(app: app, viewModel: viewModel))
 	}
 	
 	// MARK: Body
@@ -54,11 +59,22 @@ struct InstallPreviewView: View {
 		.cornerRadius(cornerRadius)
 		.padding()
 		.sheet(isPresented: $_isWebviewPresenting) {
-			SafariRepresentableView(url: installer.pageEndpoint).ignoresSafeArea()
+			if let installer { SafariRepresentableView(url: installer.pageEndpoint).ignoresSafeArea() }
 		}
 		.onReceive(viewModel.$status) { newStatus in
+			if case .completed(.failure(let error)) = newStatus { onFailure?(error.localizedDescription) }
+			if !isSharing, case .completed(.success) = newStatus {
+				if let identifier = app.identifier, let version = app.version,
+				   let directory = Storage.shared.getAppDirectory(for: app), let bundle = Bundle(url: directory),
+				   LauncherPolicy.confirms(installed: LauncherDeviceApps.installed(identifier),
+				       target: LauncherInstalledVersion(version: version, build: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")) {
+					try? archiveHandler?.clean()
+					onInstalled?()
+				}
+			}
+			if case .broken(let error) = newStatus { onFailure?(error.localizedDescription) }
 			if _installationMethod == 0 {
-				if case .ready = newStatus {
+				if case .ready = newStatus, let installer {
 					if _serverMethod == 0 {
 						UIApplication.shared.open(URL(string: installer.iTunesLink)!)
 					} else if _serverMethod == 1 {
@@ -73,7 +89,7 @@ struct InstallPreviewView: View {
 				if case .installing = newStatus {
 					if progressTask == nil {
 						progressTask = startInstallProgressPolling(
-							bundleID: app.identifier!,
+							bundleID: app.identifier ?? "",
 							viewModel: viewModel
 						)
 					}
@@ -136,6 +152,8 @@ struct InstallPreviewView: View {
 	}
 	
 	private func _install() {
+		guard !started else { return }
+		started = true
 		guard isSharing || app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Install"),
@@ -143,24 +161,32 @@ struct InstallPreviewView: View {
 			)
 			return
 		}
+		do {
+			if !isSharing && _installationMethod == 0 { installer = try ServerInstaller(app: app, viewModel: viewModel) }
+		} catch {
+			viewModel.status = .broken(error)
+			return
+		}
 				
 		Task.detached {
 			do {
 				let handler = await ArchiveHandler(app: app, viewModel: viewModel)
+				await MainActor.run { archiveHandler = handler }
 				try await handler.move()
 				
 				let packageUrl = try await handler.archive()
+				await MainActor.run { LauncherInstallFlow.shared.trackArchive(handler.workDirectory, signedUUID: app.uuid) }
 				
 				if await !isSharing {
 					if await _installationMethod == 0 {
 						await MainActor.run {
-							installer.packageUrl = packageUrl
+							installer?.packageUrl = packageUrl
 							viewModel.status = .ready
 						}
 						
 						if case .installing = await viewModel.status {
 							let task = await startInstallProgressPolling(
-								bundleID: app.identifier!,
+								bundleID: app.identifier ?? "",
 								viewModel: viewModel
 							)
 
@@ -192,6 +218,8 @@ struct InstallPreviewView: View {
 				await progressTask?.cancel()
 				
 				await MainActor.run {
+					viewModel.status = .broken(error)
+					if onFailure != nil { return }
 					UIAlertController.showAlertWithOk(
 						title: .localized("Install"),
 						message: String(describing: error),
@@ -210,35 +238,25 @@ struct InstallPreviewView: View {
 		viewModel: InstallerStatusViewModel
 	) -> Task<Void, Never> {
 
-		Task.detached(priority: .background) {
-			var hasStarted = false
+		let target = LauncherInstalledVersion(version: app.version ?? "", build:
+			Storage.shared.getAppDirectory(for: app).flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleVersion") as? String } ?? "")
+		return Task { @MainActor in
+			let deadline = Date().addingTimeInterval(LauncherConfig.installTimeout)
 
 			while !Task.isCancelled {
-				let rawProgress = await UIApplication.installProgress(for: bundleID) ?? 0.0
-
-				if rawProgress > 0 {
-					hasStarted = true
-				}
-
-				let progress = await hasStarted
-					? _normalizeInstallProgress(rawProgress)
-					: 0.0
-
-				Logger.misc.info("Install progress for \(bundleID): \(progress)")
-
-				await MainActor.run {
-					viewModel.installProgress = progress
-				}
-
-				if hasStarted && rawProgress == 0 {
-					await MainActor.run {
-						viewModel.installProgress = 1.0
-						viewModel.status = .completed(.success(()))
-					}
+				let rawProgress = UIApplication.installProgress(for: bundleID, makeSynchronous: false) ?? 0.0
+				viewModel.installProgress = _normalizeInstallProgress(rawProgress)
+				if LauncherPolicy.confirms(installed: LauncherDeviceApps.installed(bundleID), target: target) {
+					viewModel.installProgress = 1.0
+					viewModel.status = .completed(.success(()))
 					break
 				}
-
-				try? await Task.sleep(nanoseconds: 1_000_000) // 1 ms
+				if Date() > deadline {
+					viewModel.status = .broken(NSError(domain: "LauncherInstall", code: 1,
+						userInfo: [NSLocalizedDescriptionKey: "Installation was not confirmed. Your files are kept for retry."]))
+					break
+				}
+				do { try await Task.sleep(nanoseconds: LauncherConfig.pollingNanoseconds) } catch { break }
 			}
 		}
 	}

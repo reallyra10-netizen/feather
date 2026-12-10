@@ -35,7 +35,14 @@ class OptionsManager: ObservableObject {
 				}
 				
 				let mergedData = try JSONSerialization.data(withJSONObject: mergedDict)
-				self.options = try JSONDecoder().decode(Options.self, from: mergedData)
+				var decoded = try JSONDecoder().decode(Options.self, from: mergedData)
+				if !UserDefaults.standard.bool(forKey: "RYOLauncher.installDefaults.v1") {
+					decoded.post_installAppAfterSigned = true
+					UserDefaults.standard.set(true, forKey: "Feather.deleteAfterInstall")
+					UserDefaults.standard.set(true, forKey: "RYOLauncher.installDefaults.v1")
+				}
+				self.options = decoded
+				if let encoded = try? JSONEncoder().encode(decoded) { UserDefaults.standard.set(encoded, forKey: _key) }
 				return
 			} catch {
 				print("Failed to decode or merge options, falling back to defaults :/ \(error)")
@@ -175,7 +182,7 @@ struct Options: Codable, Equatable {
 		
 		// MARK: Post Modifications
 		
-		post_installAppAfterSigned: false,
+		post_installAppAfterSigned: true,
 		post_deleteAppAfterSigned: false
 	)
 	
