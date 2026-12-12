@@ -29,6 +29,7 @@ final class SigningHandler: NSObject {
 	// throw an error
 	var appIcon: UIImage?
 	var appCertificate: CertificatePair?
+	var onStage: (@MainActor (String) -> Void)?
 	
 	init(app: AppInfoPresentable, options: Options = OptionsManager.shared.options) {
 		self._app = app
@@ -53,6 +54,7 @@ final class SigningHandler: NSObject {
 	}
 	
 	func modify() async throws {
+		await onStage?("Preparing app…")
 		guard let movedAppPath = _movedAppPath else {
 			throw SigningFileHandlerError.appNotFound
 		}
@@ -110,6 +112,7 @@ final class SigningHandler: NSObject {
 		
 		let handler = ZsignHandler(appUrl: movedAppPath, options: _options, cert: appCertificate)
 		try await handler.disinject()
+		await onStage?("Signing app and resources…")
 		
 		if
 			_options.signingOption == .default,
@@ -127,6 +130,7 @@ final class SigningHandler: NSObject {
 		if let error = handler.hadError {
 			throw error
 		}
+		await onStage?("Saving signed app…")
 		try await self.move()
 		try await self.addToDatabase()
 	}

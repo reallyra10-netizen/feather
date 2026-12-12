@@ -29,6 +29,21 @@ struct LauncherPolicyTests {
         precondition(LauncherPolicy.confirms(installed: installed, target: installed))
         precondition(LauncherPolicy.compare("1.10", "1.9") == .orderedDescending)
         precondition(LauncherPolicy.compare("2.0.1-beta.10", "2.0.1-beta.2") == .orderedDescending)
-        print("20 launcher version, action and installation-confirmation checks passed")
+        let observed = LauncherPolicy.observedInstall(version: "2.0.1", build: "1.610637.617289",
+            installed: nil, placeholder: nil, hasBundle: true, schemeAvailable: false)
+        precondition(observed == LauncherInstalledVersion(version: "2.0.1", build: "1.610637.617289"), "missing iOS flag must not hide installed apps")
+        precondition(LauncherPolicy.action(installed: observed, version: "2.0.1", build: nil) == .launch)
+        precondition(LauncherPolicy.confirms(installed: observed, target: observed!), "recover the exact pending iPad install")
+        precondition(LauncherPolicy.observedInstall(version: "2.0.1", build: "1", installed: nil,
+            placeholder: true, hasBundle: true, schemeAvailable: true) == nil, "placeholder is not installed")
+        precondition(LauncherPolicy.observedInstall(version: "2.0.1", build: "1", installed: nil,
+            placeholder: nil, hasBundle: false, schemeAvailable: false) == nil, "removed proxy is not installed")
+        let schemeOnly = LauncherPolicy.observedInstall(version: nil, build: nil, installed: nil,
+            placeholder: nil, hasBundle: false, schemeAvailable: true)
+        precondition(LauncherPolicy.action(installed: schemeOnly, version: "2.0.1", build: nil) == .launch, "scheme fallback must offer Launch")
+        precondition(!LauncherPolicy.confirms(installed: schemeOnly, target: installed), "scheme cannot prove a version or authorize cleanup")
+        precondition(LauncherPolicy.observedInstall(version: "2.0.1", build: "1", installed: false,
+            placeholder: nil, hasBundle: true, schemeAvailable: false) == nil, "explicit removal wins over a stale URL")
+        print("28 launcher version, device observation and installation-confirmation checks passed")
     }
 }

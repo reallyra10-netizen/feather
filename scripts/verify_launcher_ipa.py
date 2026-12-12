@@ -12,10 +12,11 @@ with zipfile.ZipFile(ipa) as archive:
     assert len(roots) == 1, roots
     info = plistlib.loads(archive.read(roots[0]))
     root = roots[0].rsplit('/', 1)[0] + '/'
-    assert info['CFBundleShortVersionString'] == '2.9.2', info
+    assert info['CFBundleShortVersionString'] == '2.9.3', info
     assert str(info['CFBundleVersion']).isdigit(), 'Build number must be numeric'
     assert info['CFBundleIdentifier'] == 'thewonderofyou.Feather', 'Launcher identity changed'
     assert info['CFBundleDisplayName'] == 'RYO Launcher', 'Branding missing'
+    assert 'rosmobile' in info.get('LSApplicationQueriesSchemes', []), 'Installed-game fallback unavailable'
     binary = archive.read(root + info['CFBundleExecutable'])
     assert binary[:4] in (bytes.fromhex('cffaedfe'), bytes.fromhex('cafebabe')), 'Missing Mach-O executable'
     for marker in [b'LauncherInstallFlow', b'LauncherHomeView', b'LauncherSplashView',

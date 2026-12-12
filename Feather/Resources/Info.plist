@@ -123,6 +123,7 @@
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
+		<string>rosmobile</string>
 		<string>localdevvpn</string>
 	</array>
 	<key>UIBackgroundModes</key>

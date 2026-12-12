@@ -44,32 +44,35 @@ final class ZsignHandler {
 			throw SigningFileHandlerError.missingCertifcate
 		}
 
-		let _ = Zsign.sign(
+		let success = Zsign.sign(
 			appPath: _appUrl.relativePath,
 			provisionPath: Storage.shared.getFile(.provision, from: cert)?.path ?? "",
 			p12Path: Storage.shared.getFile(.certificate, from: cert)?.path ?? "",
 			p12Password: cert.password ?? "",
 			entitlementsPath: _options.appEntitlementsFile?.path ?? "",
-			removeProvision: !_options.removeProvisioning,
+			removeProvision: _options.removeProvisioning,
 			completion: { success in
 				if !success {
 					self.hadError = SigningFileHandlerError.signFailed
 				}
 			}
 		)
+		// Ранний отказ библиотеки может не вызвать completion.
+		guard success, hadError == nil else { throw SigningFileHandlerError.signFailed }
 	}
 	
 	func adhocSign() async throws {
-		let _ = Zsign.sign(
+		let success = Zsign.sign(
 			appPath: _appUrl.relativePath,
 			entitlementsPath: _options.appEntitlementsFile?.path ?? "",
 			adhoc: true,
-			removeProvision: !_options.removeProvisioning,
+			removeProvision: _options.removeProvisioning,
 			completion: { success in
 				if !success {
 					self.hadError = SigningFileHandlerError.signFailed
 				}
 			}
 		)
+		guard success, hadError == nil else { throw SigningFileHandlerError.signFailed }
 	}
 }

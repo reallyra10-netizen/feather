@@ -116,7 +116,7 @@ struct LauncherHomeView: View {
                 }.frame(maxWidth: .infinity).padding(.vertical, 13)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(flow.busyBundle != nil || !flow.deviceLookupAvailable || identifier.isEmpty)
+            .disabled(flow.busyBundle != nil || identifier.isEmpty)
             if !flow.deviceLookupAvailable {
                 Text("App status is unavailable on this device.").font(.caption).foregroundStyle(.secondary)
             }

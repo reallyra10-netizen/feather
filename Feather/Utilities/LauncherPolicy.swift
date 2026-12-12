@@ -8,6 +8,16 @@ struct LauncherInstalledVersion: Codable, Equatable {
 }
 
 enum LauncherPolicy {
+    static func observedInstall(version: String?, build: String?, installed: Bool?,
+                                placeholder: Bool?, hasBundle: Bool, schemeAvailable: Bool) -> LauncherInstalledVersion? {
+        guard placeholder != true else { return nil }
+        // Отсутствующий селектор не означает, что приложения нет на устройстве.
+        let present = installed ?? hasBundle
+        guard present || schemeAvailable else { return nil }
+        guard present else { return LauncherInstalledVersion(version: "", build: "") }
+        return LauncherInstalledVersion(version: version ?? "", build: build ?? "")
+    }
+
     static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
         func parts(_ value: String) -> (String, String?) {
             let clean = value.split(separator: "+", maxSplits: 1).first.map(String.init) ?? value
@@ -29,6 +39,7 @@ enum LauncherPolicy {
 
     static func action(installed: LauncherInstalledVersion?, version: String?, build: String?) -> LauncherAction {
         guard let installed else { return .install }
+        guard !installed.version.isEmpty else { return .launch }
         guard let version, !version.isEmpty else { return .launch }
         let result = compare(version, installed.version)
         if result == .orderedDescending { return .update }
@@ -38,7 +49,7 @@ enum LauncherPolicy {
     }
 
     static func confirms(installed: LauncherInstalledVersion?, target: LauncherInstalledVersion) -> Bool {
-        guard let installed else { return false }
+        guard let installed, !installed.version.isEmpty else { return false }
         return compare(installed.version, target.version) == .orderedSame
             && (target.build.isEmpty || compare(installed.build, target.build) == .orderedSame)
     }

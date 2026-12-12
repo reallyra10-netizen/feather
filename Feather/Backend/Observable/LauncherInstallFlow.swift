@@ -71,7 +71,10 @@ final class LauncherInstallFlow: ObservableObject {
                     guard saved.target != nil else {
                         fail("This download needs to be cleared before retrying."); return
                     }
-                    if signed.certificate?.uuid != cert.uuid {
+                    let hasProfile = Storage.shared.getAppDirectory(for: signed).map {
+                        FileManager.default.fileExists(atPath: $0.appendingPathComponent("embedded.mobileprovision").path)
+                    } ?? false
+                    if signed.certificate?.uuid != cert.uuid || !hasProfile {
                         guard let importedUUID = saved.importedUUID else {
                             fail("Clear this download to sign it with the new certificate."); return
                         }
@@ -125,7 +128,7 @@ final class LauncherInstallFlow: ObservableObject {
               !certificate.revoked, (certificate.expiration ?? .distantPast) > Date() else {
             busyBundle = nil; needsCertificate = true; return
         }
-        phase = "Signing…"
+        phase = "Preparing signing files…"
         busyBundle = job.bundleID
         // Подпись сохраняет исходные идентификатор, версию и содержимое приложения.
         var options = Options.defaultOptions
@@ -133,6 +136,7 @@ final class LauncherInstallFlow: ObservableObject {
         options.post_deleteAppAfterSigned = false
         let handler = SigningHandler(app: imported, options: options)
         handler.appCertificate = certificate
+        handler.onStage = { [weak self] stage in self?.phase = stage }
         Task {
             do {
                 try await handler.copy()
@@ -178,8 +182,15 @@ final class LauncherInstallFlow: ObservableObject {
 
     func reconcile() {
         deviceRevision += 1
-        guard let job = pending, let target = job.target,
-              LauncherPolicy.confirms(installed: LauncherDeviceApps.installed(job.bundleID), target: target) else { return }
+        guard let job = pending, let target = job.target else { return }
+        let installed = LauncherDeviceApps.installed(job.bundleID)
+        guard LauncherPolicy.confirms(installed: installed, target: target) else {
+            // Схема подтверждает наличие, но не точную версию. Сохранить файлы.
+            if installed?.version.isEmpty == true, phase == "Installing…" {
+                closeInstallation()
+            }
+            return
+        }
         do {
             if UserDefaults.standard.bool(forKey: LauncherConfig.cleanupKey) {
                 if let uuid = job.importedUUID { try removeApp(uuid: uuid, signed: false) }
