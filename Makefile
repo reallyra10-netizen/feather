@@ -15,6 +15,7 @@ clean:
 	rm -rf Payload
 
 deps:
+	python3 scripts/prepare_signer.py
 	rm -rf deps || true
 	mkdir -p deps
 
