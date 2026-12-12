@@ -20,6 +20,7 @@ struct InstallPreviewView: View {
 	@State private var _isWebviewPresenting = false
 	@State private var progressTask: Task<Void, Never>?
 	@State private var installTask: Task<Void, Never>?
+	@State private var handoffTask: Task<Void, Never>?
 	
 	var app: AppInfoPresentable
 	@StateObject var viewModel: InstallerStatusViewModel
@@ -57,6 +58,7 @@ struct InstallPreviewView: View {
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 		.background(Color(UIColor.secondarySystemBackground))
+		.tint(.white)
 		.cornerRadius(cornerRadius)
 		.padding()
 		.sheet(isPresented: $_isWebviewPresenting) {
@@ -76,11 +78,7 @@ struct InstallPreviewView: View {
 			if case .broken(let error) = newStatus { onFailure?(error.localizedDescription) }
 			if _installationMethod == 0 {
 				if case .ready = newStatus, let installer {
-					if _serverMethod == 0 {
-						UIApplication.shared.open(URL(string: installer.iTunesLink)!)
-					} else if _serverMethod == 1 {
-						_isWebviewPresenting = true
-					}
+					_requestInstall(using: installer)
 				}
 				
 				if case .sendingPayload = newStatus, _serverMethod == 1 {
@@ -117,6 +115,8 @@ struct InstallPreviewView: View {
 		#endif
 		
 		.onDisappear {
+			handoffTask?.cancel()
+			handoffTask = nil
 			installTask?.cancel()
 			installTask = nil
 			progressTask?.cancel()
@@ -140,6 +140,13 @@ struct InstallPreviewView: View {
 	@ViewBuilder
 	private func _button() -> some View {
 		ZStack {
+			if !isSharing, case .ready = viewModel.status, let installer {
+				Button {
+					_requestInstall(using: installer)
+				} label: {
+					NBButton(handoffTask == nil ? "Install" : "Preparing…", systemImage: "arrow.down.app", style: .text)
+				}.padding().disabled(handoffTask != nil)
+			}
 			if viewModel.isCompleted {
 				Button {
 					UIApplication.openApp(with: app.identifier ?? "")
@@ -152,6 +159,43 @@ struct InstallPreviewView: View {
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
 		.animation(.easeInOut(duration: 0.3), value: viewModel.isCompleted)
+	}
+
+	private func _requestInstall(using installer: ServerInstaller) {
+		guard handoffTask == nil else { return }
+		let address = _serverMethod == 1 ? installer.iTunesLinkExternal : installer.iTunesLink
+		let manifestAddress = _serverMethod == 1 ? installer.externalServerLink : installer.plistEndpoint.absoluteString
+		guard let url = URL(string: address), url.scheme == "itms-services", let manifestURL = URL(string: manifestAddress) else {
+			viewModel.status = .broken(NSError(domain: "LauncherInstall", code: 2,
+				userInfo: [NSLocalizedDescriptionKey: "The installation link could not be prepared. Your signed game is kept for retry."]))
+			return
+		}
+		handoffTask = Task { @MainActor in
+			defer { handoffTask = nil }
+			do {
+				let request = URLRequest(url: manifestURL, cachePolicy: .reloadIgnoringLocalCacheData,
+					timeoutInterval: LauncherConfig.handoffTimeout)
+				let (data, response) = try await URLSession.shared.data(for: request)
+				guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+				      let manifest = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+				      let items = manifest["items"] as? [[String: Any]],
+				      let assets = items.first?["assets"] as? [[String: Any]],
+				      let payload = assets.first(where: { $0["kind"] as? String == "software-package" })?["url"] as? String,
+				      URL(string: payload) == installer.payloadEndpoint else { throw URLError(.badServerResponse) }
+				guard !Task.isCancelled else { return }
+				if _serverMethod == 1 { _isWebviewPresenting = true; return }
+				UIApplication.shared.open(url, options: [:]) { accepted in
+					if !accepted {
+						viewModel.status = .broken(NSError(domain: "LauncherInstall", code: 3,
+							userInfo: [NSLocalizedDescriptionKey: "iOS could not open the installation request. Choose Semi Local in Installation settings and retry."]))
+					}
+				}
+			} catch {
+				guard !Task.isCancelled else { return }
+				viewModel.status = .broken(NSError(domain: "LauncherInstall", code: 4,
+					userInfo: [NSLocalizedDescriptionKey: "The installation service could not be verified. Your signed game is kept for retry. Use Semi Local in Installation settings and check your connection."]))
+			}
+		}
 	}
 	
 	private func _install() {

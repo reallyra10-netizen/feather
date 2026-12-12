@@ -25,6 +25,10 @@ with zipfile.ZipFile(ipa) as archive:
     assert not any('RYOLauncherPatch.dylib' in name for name in archive.namelist()), 'Old binary patch unexpectedly included'
     assert root + 'Assets.car' in archive.namelist(), 'Compiled artwork missing'
     assert b'LauncherBackdrop' in binary, 'Cinema artwork reference missing'
+    assert b'https://api.rosryo.com/launcher/local-manifest.plist' in binary, 'RYO installation service missing'
+    assert b'api.palera.in' not in binary, 'Retired external installer unexpectedly included'
+    assert root + 'server.crt' not in archive.namelist(), 'Legacy local TLS certificate unexpectedly bundled'
+    assert root + 'server.pem' not in archive.namelist(), 'Legacy TLS key unexpectedly bundled'
     for name in archive.namelist():
         assert not name.lower().endswith('.p12'), 'User signing identity unexpectedly bundled'
         assert not name.lower().endswith('.pem') or name == root + 'server.pem', 'Unexpected private key bundled'

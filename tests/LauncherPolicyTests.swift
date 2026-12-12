@@ -84,6 +84,24 @@ struct LauncherPolicyTests {
         try! files.createSymbolicLink(at: expectedArchive, withDestinationURL: outside)
         precondition(LauncherPolicy.archiveForCleanup(expectedArchive, temporaryDirectory: current) == nil,
             "archive symlink must not escape current tmp")
-        print("46 launcher version, device observation, installation-confirmation, interrupted-download and container-migration checks passed")
+        let service = URL(string: "https://example.com/launcher/local-manifest.plist")!
+        let package = URL(string: "http://127.0.0.1:6555/00000000-0000-0000-0000-000000000001.ipa")!
+        let metadataURL = LauncherPolicy.manifestURL(service: service, package: package,
+            identifier: "com.example.game", name: "A + B & 雪", version: "1.610637.617289")!
+        let metadata = URLComponents(url: metadataURL, resolvingAgainstBaseURL: false)!.queryItems!
+        precondition(metadata.first(where: { $0.name == "name" })?.value == "A + B & 雪")
+        precondition(!metadataURL.absoluteString.contains("+"), "form-style parsers must preserve literal plus signs")
+        precondition(metadata.first(where: { $0.name == "fetchurl" })?.value == package.absoluteString)
+        precondition(metadata.first(where: { $0.name == "version" })?.value == "1.610637.617289")
+        let installURL = LauncherPolicy.installLink(manifest: metadataURL)!
+        let install = URLComponents(url: installURL, resolvingAgainstBaseURL: false)!.queryItems!
+        precondition(installURL.scheme == "itms-services")
+        precondition(install.first(where: { $0.name == "url" })?.value == metadataURL.absoluteString)
+        precondition(LauncherPolicy.installLink(manifest: package) == nil)
+        precondition(LauncherPolicy.manifestURL(service: package, package: package,
+            identifier: "com.example.game", name: "Game", version: "1") == nil)
+        precondition(LauncherPolicy.manifestURL(service: service, package: package,
+            identifier: "", name: "Game", version: "1") == nil)
+        print("55 launcher policy, recovery, path-confinement and installation-link checks passed")
     }
 }

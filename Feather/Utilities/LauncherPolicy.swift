@@ -9,6 +9,28 @@ struct LauncherInstalledVersion: Codable, Equatable {
 }
 
 enum LauncherPolicy {
+    static func manifestURL(service: URL, package: URL, identifier: String, name: String, version: String) -> URL? {
+        guard service.scheme == "https", ["http", "https"].contains(package.scheme ?? ""),
+              !identifier.isEmpty, !name.isEmpty, !version.isEmpty,
+              var components = URLComponents(url: service, resolvingAgainstBaseURL: false) else { return nil }
+        components.queryItems = [URLQueryItem(name: "bundleid", value: identifier),
+            URLQueryItem(name: "name", value: name), URLQueryItem(name: "version", value: version),
+            URLQueryItem(name: "fetchurl", value: package.absoluteString)]
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url
+    }
+
+    static func installLink(manifest: URL) -> URL? {
+        guard manifest.scheme == "https" else { return nil }
+        var components = URLComponents()
+        components.scheme = "itms-services"
+        components.host = ""
+        components.queryItems = [URLQueryItem(name: "action", value: "download-manifest"),
+            URLQueryItem(name: "url", value: manifest.absoluteString)]
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url
+    }
+
     static func archiveForCleanup(_ saved: URL, temporaryDirectory: URL) -> URL? {
         let prefix = "FeatherInstall_"
         let name = saved.lastPathComponent

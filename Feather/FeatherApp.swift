@@ -174,6 +174,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
 	) -> Bool {
 		UserDefaults.standard.register(defaults: [LauncherConfig.cleanupKey: true, "Feather.autoSign": true])
+		if !UserDefaults.standard.bool(forKey: LauncherConfig.transportMigrationKey) {
+			UserDefaults.standard.set(1, forKey: "Feather.serverMethod")
+			UserDefaults.standard.set(true, forKey: "Feather.ipFix")
+			UserDefaults.standard.set(true, forKey: LauncherConfig.transportMigrationKey)
+		}
 		_createPipeline()
 		_createDocumentsDirectories()
 		ResetView.clearWorkCache()

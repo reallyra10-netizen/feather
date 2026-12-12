@@ -4,8 +4,11 @@ import SwiftUI
 
 enum LauncherConfig {
     static let repositoryURL = URL(string: "https://api.rosryo.com/launcher/repo.json")!
+    static let manifestServiceURL = URL(string: "https://api.rosryo.com/launcher/local-manifest.plist")!
+    static let transportMigrationKey = "RYOLauncher.manifestTransport.v1"
     static let refreshInterval: TimeInterval = 60
     static let requestTimeout: TimeInterval = 30
+    static let handoffTimeout: TimeInterval = 15
     static let installTimeout: TimeInterval = 900
     static let pollingNanoseconds: UInt64 = 500_000_000
     static let splashNanoseconds: UInt64 = 1_200_000_000

@@ -39,11 +39,8 @@ extension ServerInstaller {
 	}
 	
 	var externalServerLink: String {
-		let baseUrl = "https://api.palera.in/genPlist?bundleid=\(app.identifier!)&name=\(app.name!)&version=\(app.version!)&fetchurl=\(self.payloadEndpoint.absoluteString)"
-		let encodedBaseUrl = baseUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!
-		let finalEncodedUrl = encodedBaseUrl.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
-		
-		return finalEncodedUrl
+		LauncherPolicy.manifestURL(service: LauncherConfig.manifestServiceURL, package: payloadEndpoint,
+			identifier: manifestIdentifier, name: manifestName, version: manifestVersion)?.absoluteString ?? ""
 	}
 
 	var iTunesLink: String {
@@ -55,7 +52,8 @@ extension ServerInstaller {
 	}
 	
 	private func _iTunesLink(with url: String) -> String {
-		return "itms-services://?action=download-manifest&url=\(url)"
+		guard let manifest = URL(string: url) else { return "" }
+		return LauncherPolicy.installLink(manifest: manifest)?.absoluteString ?? ""
 	}
 
 	var displayImageSmallEndpoint: URL {
@@ -94,10 +92,21 @@ extension ServerInstaller {
 	}
 
 	var html: String {
-		"""
-		<html style="background-color: black;">
-		<script type="text/javascript">window.location="\(iTunesLinkExternal)"</script>
-		</html>
+		func escaped(_ value: String) -> String {
+			value.replacingOccurrences(of: "&", with: "&amp;")
+				.replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+				.replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&#39;")
+		}
+		return """
+		<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1">
+		<title>Install \(escaped(manifestName))</title><style>
+		body{font-family:-apple-system,sans-serif;background:#111820;color:white;margin:0;min-height:90vh;display:grid;place-items:center}
+		main{padding:30px;max-width:420px;text-align:center}h1{font-size:26px}p{line-height:1.6;color:#dce2e9}
+		a{display:block;padding:18px;margin-top:26px;border-radius:16px;background:rgba(255,255,255,.9);color:#17202a;font-weight:700;text-decoration:none;border:1px solid white}
+		</style></head><body><main><h1>\(escaped(manifestName))</h1>
+		<p>Your game is signed and ready. Tap Install, then confirm the iOS installation prompt.</p>
+		<a href="\(escaped(iTunesLinkExternal))">Install</a><p>Keep the launcher open until installation finishes.</p>
+		</main></body></html>
 		"""
 	}
 
@@ -118,10 +127,10 @@ extension ServerInstaller {
 				],
 			],
 			"metadata": [
-				"bundle-identifier": app.identifier,
-				"bundle-version": app.version,
+				"bundle-identifier": manifestIdentifier,
+				"bundle-version": manifestVersion,
 				"kind": "software",
-				"title": app.name,
+				"title": manifestName,
 			],
 		],],
 	]}

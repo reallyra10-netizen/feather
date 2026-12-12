@@ -22,12 +22,22 @@ class ServerInstaller: Identifiable, ObservableObject {
 	
 	var packageUrl: URL?
 	var app: AppInfoPresentable
+	let manifestIdentifier: String
+	let manifestName: String
+	let manifestVersion: String
 	@ObservedObject var viewModel: InstallerStatusViewModel
 	private var _server: Application?
 
 	init(app: AppInfoPresentable, viewModel: InstallerStatusViewModel) throws {
 		self.app = app
+		self.manifestIdentifier = app.identifier ?? ""
+		self.manifestName = app.name ?? ""
+		let directory = Storage.shared.getAppDirectory(for: app)
+		self.manifestVersion = directory.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleVersion") as? String } ?? app.version ?? ""
 		self.viewModel = viewModel
+		guard !manifestIdentifier.isEmpty, !manifestName.isEmpty, !manifestVersion.isEmpty else {
+			throw SigningFileHandlerError.infoPlistNotFound
+		}
 		try _setup()
 		try _configureRoutes()
 		try _server?.server.start()
