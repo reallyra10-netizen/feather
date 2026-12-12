@@ -45,7 +45,8 @@ final class LauncherInstallFlow: ObservableObject {
     }
 
     func begin(app: ASRepository.App, repository: ASRepository) {
-        guard busyBundle == nil, let id = app.id, !id.isEmpty,
+        guard busyBundle == nil else { return }
+        guard let id = app.id, !id.isEmpty,
               let url = app.currentDownloadUrl, url.scheme == "https",
               id != Bundle.main.bundleIdentifier else {
             error = "This game cannot be installed from the current listing."
@@ -66,14 +67,29 @@ final class LauncherInstallFlow: ObservableObject {
                 FR.checkPasswordForCertificate(for: p12, with: password, using: profile)
             }.value
             guard valid else { busyBundle = nil; needsCertificate = true; return }
-            if let saved = pending, saved.bundleID == id, saved.downloadURL == url {
-                if let uuid = saved.signedUUID, let signed = Storage.shared.getSigned(uuid: uuid) {
-                    guard saved.target != nil else {
-                        fail("This download needs to be cleared before retrying."); return
-                    }
-                    let hasProfile = Storage.shared.getAppDirectory(for: signed).map {
-                        FileManager.default.fileExists(atPath: $0.appendingPathComponent("embedded.mobileprovision").path)
-                    } ?? false
+            let saved = pending
+            let signed = saved.flatMap { job in job.signedUUID.flatMap { Storage.shared.getSigned(uuid: $0) } }
+            let downloadedApp = saved.flatMap { job in job.importedUUID.flatMap { Storage.shared.getImported(uuid: $0) } }
+            let signedDirectory = signed.flatMap { Storage.shared.getAppDirectory(for: $0) }
+            let importedDirectory = downloadedApp.flatMap { Storage.shared.getAppDirectory(for: $0) }
+            let importedReady = importedDirectory.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            let hasProfile = signedDirectory.map {
+                FileManager.default.fileExists(atPath: $0.appendingPathComponent("embedded.mobileprovision").path)
+            } ?? false
+            let signedReady = signedDirectory != nil && saved?.target != nil &&
+                ((hasProfile && signed?.certificate?.uuid == cert.uuid) || importedReady)
+            let active = saved.flatMap { job in
+                DownloadManager.shared.downloads.first {
+                    $0.launcherInstall && $0.id == job.bundleID && $0.url == job.downloadURL
+                }
+            }
+            let recovery = LauncherPolicy.recovery(savedBundle: saved?.bundleID, savedURL: saved?.downloadURL,
+                requestedBundle: id, requestedURL: url, signedReady: signedReady,
+                importedReady: importedReady, downloadActive: active != nil,
+                releaseMatches: saved?.expectedVersion == app.currentVersion && saved?.expectedBuild == app.currentAppVersion?.build)
+            switch recovery {
+            case .resumeSigned:
+                if let saved, let uuid = saved.signedUUID, let signed {
                     if signed.certificate?.uuid != cert.uuid || !hasProfile {
                         guard let importedUUID = saved.importedUUID else {
                             fail("Clear this download to sign it with the new certificate."); return
@@ -91,15 +107,29 @@ final class LauncherInstallFlow: ObservableObject {
                     installation = AnyApp(base: signed)
                     return
                 }
-                if let uuid = saved.importedUUID, Storage.shared.getImported(uuid: uuid) != nil {
+            case .resumeImported:
+                if let uuid = saved?.importedUUID {
                     imported(uuid: uuid)
                     return
                 }
-            }
-            if pending != nil {
-                busyBundle = nil
-                error = "An earlier installation needs attention. Retry that game's install first."
+            case .resumeDownload:
+                phase = (active?.progress ?? 0) >= 1 ? "Preparing…" : "Downloading…"
+                active?.task?.resume()
                 return
+            case .blocked:
+                busyBundle = saved?.bundleID
+                phase = "Downloading…"
+                error = "A download is still running. Wait for it to finish before starting this installation."
+                return
+            case .restart:
+                // Устаревшая запись не блокирует повторную загрузку. Старые файлы сохраняются.
+                if let saved, let data = try? JSONEncoder().encode(saved) {
+                    UserDefaults.standard.set(data, forKey: LauncherConfig.recoveredKey)
+                }
+                pending = nil
+                persist()
+            case .fresh:
+                break
             }
             pending = LauncherPendingInstall(bundleID: id, downloadURL: url,
                 expectedVersion: app.currentVersion, expectedBuild: app.currentAppVersion?.build)
@@ -258,11 +288,8 @@ final class LauncherInstallFlow: ObservableObject {
     }
 
     private func removeArchive(_ directory: URL) throws {
-        let root = FileManager.default.temporaryDirectory.standardizedFileURL.resolvingSymlinksInPath()
-        let resolved = directory.standardizedFileURL.resolvingSymlinksInPath()
-        guard resolved.deletingLastPathComponent() == root,
-              resolved.lastPathComponent.hasPrefix("FeatherInstall_"),
-              UUID(uuidString: String(resolved.lastPathComponent.dropFirst("FeatherInstall_".count))) != nil
+        guard let resolved = LauncherPolicy.archiveForCleanup(directory,
+            temporaryDirectory: FileManager.default.temporaryDirectory)
         else { throw CocoaError(.fileWriteInvalidFileName) }
         if FileManager.default.fileExists(atPath: resolved.path) { try FileManager.default.removeItem(at: resolved) }
     }

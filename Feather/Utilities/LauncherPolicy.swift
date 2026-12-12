@@ -1,6 +1,7 @@
 import Foundation
 
 enum LauncherAction: String { case install = "Install", launch = "Launch", update = "Update" }
+enum LauncherRecovery: Equatable { case fresh, resumeSigned, resumeImported, resumeDownload, restart, blocked }
 
 struct LauncherInstalledVersion: Codable, Equatable {
     let version: String
@@ -8,6 +9,33 @@ struct LauncherInstalledVersion: Codable, Equatable {
 }
 
 enum LauncherPolicy {
+    static func archiveForCleanup(_ saved: URL, temporaryDirectory: URL) -> URL? {
+        let prefix = "FeatherInstall_"
+        let name = saved.lastPathComponent
+        let parent = saved.deletingLastPathComponent().standardizedFileURL
+        guard saved.isFileURL, name.hasPrefix(prefix),
+              UUID(uuidString: String(name.dropFirst(prefix.count))) != nil,
+              parent == temporaryDirectory.standardizedFileURL || parent.lastPathComponent == "tmp" else { return nil }
+        // После обновления меняется корень контейнера. Удалять можно только из текущего tmp.
+        let root = temporaryDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let candidate = root.appendingPathComponent(name, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
+        guard candidate.deletingLastPathComponent() == root else { return nil }
+        return candidate
+    }
+
+    static func recovery(savedBundle: String?, savedURL: URL?, requestedBundle: String, requestedURL: URL,
+                         signedReady: Bool, importedReady: Bool, downloadActive: Bool,
+                         releaseMatches: Bool = true) -> LauncherRecovery {
+        guard let savedBundle else { return .fresh }
+        guard savedBundle == requestedBundle, savedURL == requestedURL, releaseMatches else {
+            return downloadActive ? .blocked : .restart
+        }
+        if downloadActive { return .resumeDownload }
+        if signedReady { return .resumeSigned }
+        if importedReady { return .resumeImported }
+        return .restart
+    }
+
     static func observedInstall(version: String?, build: String?, installed: Bool?,
                                 placeholder: Bool?, hasBundle: Bool, schemeAvailable: Bool) -> LauncherInstalledVersion? {
         guard placeholder != true else { return nil }

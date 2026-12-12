@@ -12,7 +12,7 @@ with zipfile.ZipFile(ipa) as archive:
     assert len(roots) == 1, roots
     info = plistlib.loads(archive.read(roots[0]))
     root = roots[0].rsplit('/', 1)[0] + '/'
-    assert info['CFBundleShortVersionString'] == '2.9.3', info
+    assert info['CFBundleShortVersionString'] == '2.9.4', info
     assert str(info['CFBundleVersion']).isdigit(), 'Build number must be numeric'
     assert info['CFBundleIdentifier'] == 'thewonderofyou.Feather', 'Launcher identity changed'
     assert info['CFBundleDisplayName'] == 'RYO Launcher', 'Branding missing'

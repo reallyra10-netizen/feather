@@ -44,6 +44,46 @@ struct LauncherPolicyTests {
         precondition(!LauncherPolicy.confirms(installed: schemeOnly, target: installed), "scheme cannot prove a version or authorize cleanup")
         precondition(LauncherPolicy.observedInstall(version: "2.0.1", build: "1", installed: false,
             placeholder: nil, hasBundle: true, schemeAvailable: false) == nil, "explicit removal wins over a stale URL")
-        print("28 launcher version, device observation and installation-confirmation checks passed")
+        let url = URL(string: "https://example.com/current.ipa")!
+        let previousURL = URL(string: "https://example.com/previous.ipa")!
+        let recoveryCases: [(String?, URL?, Bool, Bool, Bool, Bool, LauncherRecovery)] = [
+            (nil, nil, false, false, false, true, .fresh),
+            ("game", url, true, true, false, true, .resumeSigned),
+            ("game", url, false, true, false, true, .resumeImported),
+            ("game", url, false, false, true, true, .resumeDownload),
+            ("game", url, true, true, true, true, .resumeDownload),
+            ("game", url, false, false, false, true, .restart),
+            ("game", previousURL, true, true, false, true, .restart),
+            ("other", url, true, true, false, true, .restart),
+            ("game", url, true, true, false, false, .restart),
+            ("other", url, false, false, true, true, .blocked),
+            ("game", previousURL, false, false, true, true, .blocked),
+            ("game", url, false, false, true, false, .blocked)
+        ]
+        for (index, test) in recoveryCases.enumerated() {
+            precondition(LauncherPolicy.recovery(savedBundle: test.0, savedURL: test.1,
+                requestedBundle: "game", requestedURL: url, signedReady: test.2, importedReady: test.3,
+                downloadActive: test.4, releaseMatches: test.5) == test.6, "pending recovery case \(index)")
+        }
+        let files = FileManager.default
+        let fixture = files.temporaryDirectory.appendingPathComponent("LauncherRecoveryTests_" + UUID().uuidString)
+        let current = fixture.appendingPathComponent("tmp")
+        let outside = fixture.appendingPathComponent("outside")
+        let name = "FeatherInstall_00000000-0000-0000-0000-000000000001"
+        try! files.createDirectory(at: current, withIntermediateDirectories: true)
+        try! files.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: fixture) }
+        let expectedArchive = current.appendingPathComponent(name).standardizedFileURL.resolvingSymlinksInPath()
+        precondition(LauncherPolicy.archiveForCleanup(expectedArchive, temporaryDirectory: current) == expectedArchive)
+        let oldArchive = fixture.appendingPathComponent("previous-container/tmp/" + name)
+        precondition(LauncherPolicy.archiveForCleanup(oldArchive, temporaryDirectory: current) == expectedArchive,
+            "old app container path must map to current tmp, never delete outside the sandbox")
+        precondition(LauncherPolicy.archiveForCleanup(outside.appendingPathComponent(name), temporaryDirectory: current) == nil)
+        precondition(LauncherPolicy.archiveForCleanup(current.appendingPathComponent("FeatherInstall_invalid"), temporaryDirectory: current) == nil)
+        precondition(LauncherPolicy.archiveForCleanup(URL(string: "https://example.com/tmp/" + name)!, temporaryDirectory: current) == nil)
+        try! files.createSymbolicLink(at: expectedArchive, withDestinationURL: outside)
+        precondition(LauncherPolicy.archiveForCleanup(expectedArchive, temporaryDirectory: current) == nil,
+            "archive symlink must not escape current tmp")
+        print("46 launcher version, device observation, installation-confirmation, interrupted-download and container-migration checks passed")
     }
 }

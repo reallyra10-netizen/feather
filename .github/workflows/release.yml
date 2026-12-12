@@ -44,14 +44,14 @@ jobs:
         if: always() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: RYO-Launcher-2.9.3
+          name: RYO-Launcher-2.9.4
           path: packages/Feather.ipa
           if-no-files-found: error
       - name: Create Release
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
-          name: RYO Launcher v2.9.3
+          name: RYO Launcher v2.9.4
           files: packages/Feather.ipa
           generate_release_notes: true
           fail_on_unmatched_files: true

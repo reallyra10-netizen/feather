@@ -10,6 +10,7 @@ enum LauncherConfig {
     static let pollingNanoseconds: UInt64 = 500_000_000
     static let splashNanoseconds: UInt64 = 1_200_000_000
     static let pendingKey = "RYOLauncher.pendingInstall.v1"
+    static let recoveredKey = "RYOLauncher.recoveredInstall.v1"
     static let cleanupKey = "Feather.deleteAfterInstall"
     // Источник: urlScheme в проверенном каталоге установленного приложения.
     static let appSchemes = ["com.rosryo.ios": "rosmobile"]
