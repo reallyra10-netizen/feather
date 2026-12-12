@@ -24,6 +24,7 @@ with zipfile.ZipFile(ipa) as archive:
         assert marker in binary, f'Updated component missing: {marker}'
     assert not any('RYOLauncherPatch.dylib' in name for name in archive.namelist()), 'Old binary patch unexpectedly included'
     assert root + 'Assets.car' in archive.namelist(), 'Compiled artwork missing'
+    assert b'LauncherBackdrop' in binary, 'Cinema artwork reference missing'
     for name in archive.namelist():
         assert not name.lower().endswith('.p12'), 'User signing identity unexpectedly bundled'
         assert not name.lower().endswith('.pem') or name == root + 'server.pem', 'Unexpected private key bundled'
